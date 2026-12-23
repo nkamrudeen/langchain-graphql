@@ -1,0 +1,155 @@
+name: Publish to PyPI
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Target registry for manual publish run"
+        required: true
+        default: "testpypi"
+        type: choice
+        options:
+          - testpypi
+          - pypi
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-verify:
+    name: Test, Lint, Build & Smoke-Test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python 3.11
+        run: uv python install 3.11
+
+      - name: Install dependencies
+        run: uv sync --all-extras --dev
+
+      - name: Run unit and contract tests
+        run: uv run pytest -q
+
+      - name: Run ruff lint check
+        run: uv run ruff check src tests examples
+
+      - name: Run strict mypy type check
+        run: uv run mypy src
+
+      - name: Run offline examples
+        env:
+          PYTHONPATH: src
+        run: |
+          uv run python examples/petstore_planner_agent.py --offline
+          uv run python examples/petstore_document_tool_agent.py --offline
+          uv run python examples/petstore_structured_tool.py --offline
+          uv run python examples/petstore_react_agent.py --offline
+
+      - name: Build sdist and wheel
+        run: uv build
+
+      - name: Validate distribution metadata with twine
+        run: uv run twine check --strict dist/*
+
+      - name: Smoke-test built wheel (core-only and [langgraph] extra)
+        run: |
+          WHEEL=$(ls dist/langchain_graphql-*.whl)
+
+          # Verify wheel contents exclude docs, examples, tests and include py.typed
+          uv run python -c "
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as whl:
+              names = whl.namelist()
+              assert 'langchain_graphql/py.typed' in names, 'Missing py.typed'
+              for forbidden in ('docs/', 'examples/', 'tests/'):
+                  assert not any(n.startswith(forbidden) for n in names), f'Unexpected {forbidden}'
+          print('Wheel manifest verified')
+          " "$WHEEL"
+
+          # Core-only clean venv smoke test (zero langgraph)
+          uv venv /tmp/smoke-core --python 3.11
+          uv pip install --python /tmp/smoke-core/bin/python "$WHEEL"
+          /tmp/smoke-core/bin/python -c "
+          import langchain_graphql
+          from pydantic import ValidationError
+          from langchain_graphql import SchemaPolicy
+          from langchain_graphql.planner_controller_agent import is_langgraph_available
+
+          assert 'ExecuteGraphQLMutationTool' not in langchain_graphql.__all__
+          try:
+              SchemaPolicy(allow_mutations=True)
+              raise AssertionError('Expected ValidationError for allow_mutations=True')
+          except ValidationError:
+              pass
+          assert is_langgraph_available() is False
+          print('Core-only wheel smoke test PASSED')
+          "
+
+          # Full [langgraph] extra smoke test
+          uv pip install --python /tmp/smoke-core/bin/python "${WHEEL}[langgraph]"
+          /tmp/smoke-core/bin/python -c "
+          from langchain_graphql.planner_controller_agent import is_langgraph_available
+          assert is_langgraph_available() is True
+          print('LangGraph extra wheel smoke test PASSED')
+          "
+
+      - name: Upload built distributions
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-dists
+          path: dist/
+
+  publish-testpypi:
+    name: Publish to TestPyPI
+    needs: build-and-verify
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'testpypi'
+    runs-on: ubuntu-latest
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/p/langchain-graphql
+    permissions:
+      id-token: write
+    steps:
+      - name: Download built distributions
+        uses: actions/download-artifact@v4
+        with:
+          name: release-dists
+          path: dist/
+
+      - name: Publish to TestPyPI via Trusted Publishing
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          packages-dir: dist/
+
+  publish-pypi:
+    name: Publish to PyPI
+    needs: build-and-verify
+    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.target == 'pypi')
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/langchain-graphql
+    permissions:
+      id-token: write
+    steps:
+      - name: Download built distributions
+        uses: actions/download-artifact@v4
+        with:
+          name: release-dists
+          path: dist/
+
+      - name: Publish to PyPI via Trusted Publishing
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/
+          attestations: true

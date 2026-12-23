@@ -176,59 +176,19 @@ Always test the upload and installation flow on **TestPyPI** before publishing v
 
 ### Option B: Automated GitHub Actions + PyPI Trusted Publishing (Recommended for Production)
 
-Trusted Publishing uses OIDC so you never store long-lived PyPI tokens in GitHub Secrets.
+The GitHub Actions workflow is already configured at [`.github/workflows/publish.yml`](.github/workflows/publish.yml). Trusted Publishing uses OIDC so you never store long-lived PyPI tokens in GitHub Secrets.
 
-1. In PyPI (<https://pypi.org/manage/account/publishing/>), register a new **Pending Publisher**:
+1. **Register Trusted Publisher on PyPI** (<https://pypi.org/manage/account/publishing/> — add a **Pending Publisher** before the first release):
    * **PyPI Project Name:** `langchain-graphql`
-   * **Owner:** `<your-github-org-or-user>`
+   * **Owner:** `nkamrudeen`
    * **Repository name:** `langchain-graphql`
    * **Workflow name:** `publish.yml`
    * **Environment name:** `pypi`
-2. Create a GitHub Environment named `pypi` in your repository settings (optionally with required reviewers).
-3. Add `.github/workflows/publish.yml`:
-
-```yaml
-name: Publish to PyPI
-
-on:
-  release:
-    types: [published]
-
-permissions:
-  contents: read
-
-jobs:
-  build-and-test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-      - run: uv python install 3.11
-      - run: uv sync --all-extras --dev
-      - run: uv run pytest -q
-      - run: uv run ruff check src tests examples
-      - run: uv run mypy src
-      - run: uv build
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-dists
-          path: dist/
-
-  publish:
-    needs: build-and-test
-    runs-on: ubuntu-latest
-    environment:
-      name: pypi
-      url: https://pypi.org/p/langchain-graphql
-    permissions:
-      id-token: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: release-dists
-          path: dist/
-      - uses: pypa/gh-action-pypi-publish@release/v1
-```
+2. *(Optional — for TestPyPI dry runs)* Register the same Pending Publisher on **TestPyPI** (<https://test.pypi.org/manage/account/publishing/>) with **Environment name:** `testpypi`.
+3. **Create GitHub Environments** in `https://github.com/nkamrudeen/langchain-graphql/settings/environments`:
+   * Create environment `pypi` (recommended: add yourself under *Required reviewers* and restrict deployment branches/tags).
+   * *(Optional)* Create environment `testpypi` for manual TestPyPI dry runs via **Actions → Publish to PyPI → Run workflow → `target: testpypi`**.
+4. **Publish v1.0.0:** Push the `v1.0.0` tag and create a GitHub Release (Section 6). Publishing the GitHub Release automatically runs `build-and-verify` (tests, `ruff`, `mypy`, offline examples, `uv build`, `twine check --strict`, and core/`[langgraph]` wheel smoke tests) and uploads `dist/` to PyPI with PEP 740 attestations.
 
 ---
 
