@@ -39,6 +39,7 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://github.com/nkamrudeen/langchain-graphql"
+Documentation = "https://nkamrudeen.github.io/langchain-graphql/"
 Repository = "https://github.com/nkamrudeen/langchain-graphql"
 Issues = "https://github.com/nkamrudeen/langchain-graphql/issues"
 
@@ -57,6 +58,7 @@ dev = [
 ]
 docs = [
     "mkdocs>=1.6",
+    "mkdocs-material>=9.5",
 ]
 
 [tool.hatch.build.targets.wheel]

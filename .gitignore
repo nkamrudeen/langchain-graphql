@@ -6,6 +6,7 @@ __pycache__/
 .ruff_cache/
 dist/
 build/
+site/
 *.egg-info/
 .test_lock.json*
 .test_lock_quarantine/

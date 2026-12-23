@@ -1,0 +1,69 @@
+site_name: langchain-graphql
+site_description: AST-validated, read-only GraphQL schema engine, pinned HTTP executor, LangChain toolkit, and LangGraph agent.
+site_url: https://nkamrudeen.github.io/langchain-graphql/
+repo_url: https://github.com/nkamrudeen/langchain-graphql
+repo_name: nkamrudeen/langchain-graphql
+edit_uri: edit/main/docs/
+
+exclude_docs: |
+  openspec/
+
+theme:
+  name: material
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: deep purple
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: deep purple
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.code.annotate
+    - content.tabs.link
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+
+extra:
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/nkamrudeen/langchain-graphql
+    - icon: fontawesome/brands/python
+      link: https://pypi.org/project/langchain-graphql/
+
+nav:
+  - Home: index.md
+  - User Guide: langchain_graphql_usage_guide.md
+  - Architecture & API: architecture.md
+  - Security Model: security.md
+  - Examples: examples.md
