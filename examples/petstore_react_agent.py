@@ -6,10 +6,10 @@ Demonstrates wiring ``langchain_graphql.schema_engine`` progressive discovery
 ``OpenAPIToolkit``.
 
 Run offline (deterministic multi-step agent trace, no API keys required):
-    PYTHONPATH=src python examples/graphql_langchain_agent.py --offline
+    PYTHONPATH=src python examples/petstore_react_agent.py --offline
 
 Run live with LangGraph + OpenAI (requires langchain-core, langgraph, langchain-openai):
-    PYTHONPATH=src python examples/graphql_langchain_agent.py --live
+    PYTHONPATH=src python examples/petstore_react_agent.py --live
 """
 
 from __future__ import annotations

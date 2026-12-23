@@ -34,9 +34,9 @@ Before building release artifacts, verify the following items:
 
    # Offline runnable examples
    PYTHONPATH=src python examples/petstore_planner_agent.py --offline
-   PYTHONPATH=src python examples/user_document_example.py --offline
+   PYTHONPATH=src python examples/petstore_document_tool_agent.py --offline
    PYTHONPATH=src python examples/petstore_structured_tool.py --offline
-   PYTHONPATH=src python examples/graphql_langchain_agent.py --offline
+   PYTHONPATH=src python examples/petstore_react_agent.py --offline
    ```
 
 3. **Clean Working Tree:**

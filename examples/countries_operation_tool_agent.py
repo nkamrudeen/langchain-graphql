@@ -1,3 +1,11 @@
+"""Live Countries GraphQL API example using toolkit.operation_tool(...) + Planner/Controller agent.
+
+Requires `langchain-anthropic` and `ANTHROPIC_API_KEY`:
+    PYTHONPATH=src python examples/countries_operation_tool_agent.py
+"""
+
+from __future__ import annotations
+
 from langchain_anthropic import ChatAnthropic
 
 from langchain_graphql.gql_executor import ExecutorLimits, GraphQLExecutor
@@ -17,12 +25,20 @@ executor = GraphQLExecutor.from_introspection(
 
 toolkit = GraphQLToolkit(executor=executor)
 
-llm = ChatAnthropic(model="claude-sonnet-5-6")
+countries_tool = toolkit.operation_tool(
+    "country",
+    selection_set="name native capital currency languages { code name }",
+    name="getCountryByCode",
+    description="Find the country by ISO code from the Countries GraphQL API.",
+)
+
+llm = ChatAnthropic(model="claude-sonnet-4-5")
 agent = create_graphql_planner_agent(
     model=llm,
     toolkit=toolkit,
+    tools=[countries_tool],
     budget=AgentBudgetConfig(max_combined_tool_message_bytes=32_768),
 )
 
-response = agent.invoke("Give me details on Brazil. Use only above tool")
+response = agent.invoke("Give the country details for BR.")
 print(response.answer)

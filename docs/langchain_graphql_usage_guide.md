@@ -115,7 +115,7 @@ print(ai_msg.tool_calls)
 ### 4.2 From a Custom User-Authored GraphQL Query Document (`toolkit.document_tool`)
 When your query spans nested relations or custom aliases, pass your own GraphQL query document directly. `toolkit.document_tool(...)` validates the document offline against the schema and synthesizes the Pydantic `args_schema` automatically from its `$variable` definitions.
 
-**Runnable file:** [`examples/user_document_example.py`](../examples/user_document_example.py)
+**Runnable file:** [`examples/petstore_document_tool_agent.py`](../examples/petstore_document_tool_agent.py)
 
 ```python
 USER_QUERY_DOCUMENT = """
@@ -154,7 +154,7 @@ agent = create_graphql_planner_agent(
 
 Run offline right now:
 ```bash
-PYTHONPATH=src python examples/user_document_example.py --offline
+PYTHONPATH=src python examples/petstore_document_tool_agent.py --offline
 ```
 
 ---
@@ -236,12 +236,16 @@ When using a persistent LangGraph checkpointer with `tenant_id`, always namespac
 
 ## 8. Runnable Examples Index
 
-| Example File | Demonstrates | Offline Command |
+| Example File | Demonstrates | Command |
 | :--- | :--- | :--- |
 | [`examples/petstore_planner_agent.py`](../examples/petstore_planner_agent.py) | `SchemaCatalog.from_sdl_file` + `GraphQLExecutor` + `GraphQLToolkit` + `operation_tool` + `create_graphql_planner_agent` | `PYTHONPATH=src python examples/petstore_planner_agent.py --offline` |
-| [`examples/user_document_example.py`](../examples/user_document_example.py) | Custom user-authored GraphQL query document bound via `toolkit.document_tool(...)` + `create_graphql_planner_agent` | `PYTHONPATH=src python examples/user_document_example.py --offline` |
+| [`examples/petstore_document_tool_agent.py`](../examples/petstore_document_tool_agent.py) | Custom user-authored GraphQL query document bound via `toolkit.document_tool(...)` + `create_graphql_planner_agent` | `PYTHONPATH=src python examples/petstore_document_tool_agent.py --offline` |
 | [`examples/petstore_structured_tool.py`](../examples/petstore_structured_tool.py) | Low-level `schema_engine` + manual `StructuredTool` wiring | `PYTHONPATH=src python examples/petstore_structured_tool.py --offline` |
-| [`examples/graphql_langchain_agent.py`](../examples/graphql_langchain_agent.py) | Low-level `schema_engine` discovery tools + LangGraph `create_react_agent` | `PYTHONPATH=src python examples/graphql_langchain_agent.py --offline` |
+| [`examples/petstore_react_agent.py`](../examples/petstore_react_agent.py) | Low-level `schema_engine` discovery tools + LangGraph `create_react_agent` | `PYTHONPATH=src python examples/petstore_react_agent.py --offline` |
+| [`examples/petstore_quickstart.py`](../examples/petstore_quickstart.py) | Minimal Petstore SDL quickstart (`operation_tool` + Planner/Controller agent) | `PYTHONPATH=src python examples/petstore_quickstart.py` *(live)* |
+| [`examples/countries_introspection_agent.py`](../examples/countries_introspection_agent.py) | Live Countries API introspection + dynamic Planner/Controller agent | `PYTHONPATH=src python examples/countries_introspection_agent.py` *(live)* |
+| [`examples/countries_operation_tool_agent.py`](../examples/countries_operation_tool_agent.py) | Live Countries API + `toolkit.operation_tool(...)` + Planner/Controller agent | `PYTHONPATH=src python examples/countries_operation_tool_agent.py` *(live)* |
+| [`examples/countries_document_tool_agent.py`](../examples/countries_document_tool_agent.py) | Live Countries API + `toolkit.document_tool(...)` + Planner/Controller agent | `PYTHONPATH=src python examples/countries_document_tool_agent.py` *(live)* |
 
 ---
 

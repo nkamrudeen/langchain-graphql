@@ -1,3 +1,11 @@
+"""Minimal Petstore GraphQL quickstart showing operation_tool and Planner/Controller agent.
+
+Requires `langchain-openai`, `OPENAI_API_KEY`, and a live Petstore GraphQL endpoint:
+    PYTHONPATH=src python examples/petstore_quickstart.py
+"""
+
+from __future__ import annotations
+
 from langchain_openai import ChatOpenAI
 
 from langchain_graphql.gql_executor import GraphQLExecutor
@@ -5,7 +13,7 @@ from langchain_graphql.gql_toolkit import GraphQLToolkit
 from langchain_graphql.planner_controller_agent import create_graphql_planner_agent
 from langchain_graphql.schema_engine import SchemaCatalog, SchemaPolicy
 
-# 1. Load schema from SDL file (read-only by default; hide admin queries)
+# 1. Load schema from SDL file (read-only in v1.0; hide admin queries)
 catalog = SchemaCatalog.from_sdl_file(
     "examples/petstore.graphql",
     policy=SchemaPolicy(
@@ -40,6 +48,6 @@ print(ai_msg.tool_calls)
 # --- Option B: Hierarchical LangGraph Planner + Controller Agent ---
 agent = create_graphql_planner_agent(model=llm, toolkit=toolkit)
 response = agent.invoke("Find all available pets and list their names.")
-print(response.status)            # "completed"
-print(response.answer)            # Grounded answer synthesized from GraphQL data
+print(response.status)  # "completed"
+print(response.answer)  # Grounded answer synthesized from GraphQL data
 print(response.execution_traces)  # Compact query/latency/fingerprint metadata

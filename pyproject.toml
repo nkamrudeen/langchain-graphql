@@ -9,6 +9,7 @@ description = "AST-validated read-only GraphQL schema engine, pinned HTTP execut
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"
+authors = [{ name = "Naveen Kamrudeen", email = "reachkamrudeen@gmail.com" }]
 keywords = [
     "langchain",
     "langgraph",
@@ -35,6 +36,11 @@ dependencies = [
     "langchain-core>=0.3.0",
     "pydantic>=2.4.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/nkamrudeen/langchain-graphql"
+Repository = "https://github.com/nkamrudeen/langchain-graphql"
+Issues = "https://github.com/nkamrudeen/langchain-graphql/issues"
 
 [project.optional-dependencies]
 langgraph = [

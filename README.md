@@ -154,10 +154,15 @@ You can also restrict the Planner/Controller agent to specific custom query tool
 * **Runnable Offline Examples** (no API keys or network required):
   ```bash
   PYTHONPATH=src python examples/petstore_planner_agent.py --offline
-  PYTHONPATH=src python examples/user_document_example.py --offline
+  PYTHONPATH=src python examples/petstore_document_tool_agent.py --offline
   PYTHONPATH=src python examples/petstore_structured_tool.py --offline
-  PYTHONPATH=src python examples/graphql_langchain_agent.py --offline
+  PYTHONPATH=src python examples/petstore_react_agent.py --offline
   ```
+* **Live Public GraphQL API Examples** (Countries API):
+  * `examples/countries_introspection_agent.py` — Live introspection + dynamic Planner/Controller agent
+  * `examples/countries_operation_tool_agent.py` — `toolkit.operation_tool(...)` + Planner/Controller agent
+  * `examples/countries_document_tool_agent.py` — `toolkit.document_tool(...)` + Planner/Controller agent
+  * `examples/petstore_quickstart.py` — Minimal Petstore SDL quickstart
 
 ---
 

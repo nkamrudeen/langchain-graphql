@@ -2,10 +2,10 @@
 and run a LangGraph Planner + Controller agent over the same GraphQLToolkit.
 
 Run offline (uses in-process httpx.MockTransport + deterministic fake LLM, zero API keys):
-    PYTHONPATH=src python examples/user_document_example.py --offline
+    PYTHONPATH=src python examples/petstore_document_tool_agent.py --offline
 
 Run live with OpenAI (requires langchain-openai and OPENAI_API_KEY):
-    PYTHONPATH=src python examples/user_document_example.py --live --endpoint https://your-api.example/graphql
+    PYTHONPATH=src python examples/petstore_document_tool_agent.py --live --endpoint https://your-api.example/graphql
 """
 
 from __future__ import annotations
