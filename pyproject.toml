@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "langchain-graphql"
-version = "1.0.0"
+version = "1.0.1"
 description = "AST-validated read-only GraphQL schema engine, pinned HTTP executor, LangChain toolkit, and LangGraph agent."
 readme = "README.md"
 license = { text = "MIT" }
