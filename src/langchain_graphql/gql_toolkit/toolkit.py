@@ -132,6 +132,7 @@ class GraphQLToolkit(BaseToolkit):
             selection_set=selection_set,
             name=name,
             description=description,
+            validator=self.executor.validator,
         )
         return op.to_tool(self.executor)
 
@@ -150,5 +151,6 @@ class GraphQLToolkit(BaseToolkit):
             operation_name=operation_name,
             name=name,
             description=description,
+            validator=self.executor.validator,
         )
         return op.to_tool(self.executor)

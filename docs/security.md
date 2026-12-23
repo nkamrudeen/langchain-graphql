@@ -35,7 +35,7 @@ Every GraphQL query and `variables` mapping passes through `QueryValidator` befo
 * **Pinned HTTPS URL:** `EndpointConfig` requires `https://` by default (`allow_insecure_http=False`), rejects embedded URL userinfo/query parameters/fragments, disables HTTP redirects (`follow_redirects=False`), and disables ambient `.netrc`/proxy environment variables (`trust_env=False`).
 * **Zero URL/Auth Tool Inputs:** No `BaseTool` or `StructuredTool` Pydantic schema accepts URLs, headers, tokens, or credentials.
 * **Opaque Per-Invocation Context:** `RunnableConfig["configurable"]` rejects raw secret keys (`authorization`, `token`, `api_key`, `cookie`, etc.) fail-closed with `AUTH_PROVIDER_ERROR`. Pass opaque `tenant_id` / `caller_id` identifiers and resolve credentials inside `auth_header_provider`.
-* **Automatic Redaction:** Sensitive header values and dynamic provider tokens are redacted (`[REDACTED]`) across response data, GraphQL errors, exceptions, and audit events.
+* **Automatic Redaction:** Sensitive header values and dynamic provider tokens (plus inline `Bearer`, `Basic`, `Token`, `ApiKey`, and `Digest` credentials) are redacted (`[REDACTED]`) across response data, GraphQL errors, exceptions, and audit events. Prefer `auth_header_provider` over a custom `httpx_auth` handler when response-body redaction of custom non-standard token formats is required.
 
 ---
 

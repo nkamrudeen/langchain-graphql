@@ -45,6 +45,9 @@ jobs:
       - name: Run strict mypy type check
         run: uv run mypy src
 
+      - name: Audit dependencies for known vulnerabilities
+        run: uv run --with pip-audit pip-audit --strict --skip-editable
+
       - name: Run offline examples
         env:
           PYTHONPATH: src
@@ -134,7 +137,11 @@ jobs:
   publish-pypi:
     name: Publish to PyPI
     needs: build-and-verify
-    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.target == 'pypi')
+    if: >-
+      github.event_name == 'release' ||
+      (github.event_name == 'workflow_dispatch' &&
+       inputs.target == 'pypi' &&
+       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'))
     runs-on: ubuntu-latest
     environment:
       name: pypi

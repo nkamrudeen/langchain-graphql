@@ -331,3 +331,16 @@ def test_graphql_operation_structured_tool_for_bind_tools() -> None:
     # 3. Denied root field rejected at GraphQLOperation creation
     with pytest.raises(ValueError, match="denied"):
         GraphQLOperation.from_schema(executor.catalog, field="secretAdmin")
+
+    # 4. Invalid GraphQL identifier name rejected in from_schema
+    with pytest.raises(ValueError, match="valid GraphQL identifier"):
+        GraphQLOperation.from_schema(
+            executor.catalog,
+            field="pet",
+            name="badName { secretAdmin }",
+        )
+
+    # 5. Oversized document rejected via bounded QueryValidator before AST parsing
+    huge_doc = "query { " + (" " * 40_000) + 'pet(petId: "10") { id } }'
+    with pytest.raises(ValueError, match="QUERY_LIMIT_EXCEEDED"):
+        toolkit.document_tool(huge_doc)

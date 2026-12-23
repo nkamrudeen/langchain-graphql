@@ -582,3 +582,39 @@ def test_execution_envelope_additive_forward_compatibility() -> None:
     parsed = ExecutionEnvelope.model_validate(raw)
     assert parsed.ok is True
     assert parsed.schema_fingerprint == "abc"
+
+
+def test_inline_apikey_and_digest_redaction_and_small_gzip_response() -> None:
+    """Inline ApiKey/Digest credentials are scrubbed and valid small gzip responses decode cleanly."""
+    payload = json.dumps(
+        {
+            "data": {
+                "pet": {
+                    "id": "1",
+                    "name": "ApiKey secret-key-999999 Digest opaque-digest-888888",
+                }
+            }
+        }
+    ).encode("utf-8")
+    compressed = gzip.compress(payload)
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            stream=httpx.ByteStream(compressed),
+            headers={"Content-Encoding": "gzip"},
+        )
+
+    sync_client, _ = _make_mock_clients(handler)
+    executor = GraphQLExecutor(
+        "https://api.example.com/graphql",
+        catalog=_make_catalog(),
+        sync_client=sync_client,
+    )
+    env = executor.execute('query { pet(petId: "1") { id name } }')
+    assert env.ok is True
+    serialized = env.model_dump_json()
+    assert "secret-key-999999" not in serialized
+    assert "opaque-digest-888888" not in serialized
+    assert "ApiKey [REDACTED]" in serialized
+    assert "Digest [REDACTED]" in serialized

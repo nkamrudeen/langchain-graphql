@@ -1738,7 +1738,23 @@ class GraphQLExecutor:
             retry_attempts += 1
             time.sleep(sleep_s)
 
-        assert final_envelope is not None
+        if final_envelope is None:
+            final_envelope = ExecutionEnvelope(
+                ok=False,
+                canonical_errors=(
+                    make_canonical_error(
+                        ErrorCode.TRANSPORT_ERROR,
+                        ErrorCategory.TERMINAL,
+                        "Execution finished without a response envelope.",
+                    ),
+                ),
+                schema_fingerprint=document.schema_fingerprint,
+                query_fingerprint=document.query_fingerprint,
+                operation_name=document.operation_name,
+                operation_type=document.operation_type.value,
+                mutation_dispatched=mutation_dispatched,
+                latency_ms=(time.monotonic() - started_monotonic) * 1000.0,
+            )
         final_envelope = prune_execution_envelope(
             final_envelope,
             max_output_bytes=self._executor_limits.max_output_bytes,
@@ -2037,7 +2053,23 @@ class GraphQLExecutor:
             retry_attempts += 1
             await asyncio.sleep(sleep_s)
 
-        assert final_envelope is not None
+        if final_envelope is None:
+            final_envelope = ExecutionEnvelope(
+                ok=False,
+                canonical_errors=(
+                    make_canonical_error(
+                        ErrorCode.TRANSPORT_ERROR,
+                        ErrorCategory.TERMINAL,
+                        "Execution finished without a response envelope.",
+                    ),
+                ),
+                schema_fingerprint=document.schema_fingerprint,
+                query_fingerprint=document.query_fingerprint,
+                operation_name=document.operation_name,
+                operation_type=document.operation_type.value,
+                mutation_dispatched=mutation_dispatched,
+                latency_ms=(time.monotonic() - started_monotonic) * 1000.0,
+            )
         final_envelope = prune_execution_envelope(
             final_envelope,
             max_output_bytes=self._executor_limits.max_output_bytes,

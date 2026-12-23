@@ -588,20 +588,44 @@ class QueryValidator:
         # Stage 2: Bounded lexical parse via 3.2.x/3.3.x shim.
         document, parse_error = self._parse_bounded_document(query)
         if parse_error is not None or document is None:
-            assert parse_error is not None
-            return self._deny((parse_error,), correlation_id=correlation_id)
+            resolved_error = (
+                parse_error
+                if parse_error is not None
+                else make_canonical_error(
+                    ErrorCode.QUERY_SYNTAX_ERROR,
+                    ErrorCategory.AGENT_CORRECTABLE,
+                    "Query could not be parsed.",
+                )
+            )
+            return self._deny((resolved_error,), correlation_id=correlation_id)
 
         # Stage 3: Upfront fragment integrity pass.
         fragments_by_name, fragment_error = check_fragment_integrity(document)
         if fragment_error is not None or fragments_by_name is None:
-            assert fragment_error is not None
-            return self._deny((fragment_error,), correlation_id=correlation_id)
+            resolved_error = (
+                fragment_error
+                if fragment_error is not None
+                else make_canonical_error(
+                    ErrorCode.QUERY_FRAGMENT_ERROR,
+                    ErrorCategory.AGENT_CORRECTABLE,
+                    "Query failed fragment integrity checks.",
+                )
+            )
+            return self._deny((resolved_error,), correlation_id=correlation_id)
 
         # Stage 4: Iterative 3-color DFS fragment-cycle detection.
         fragment_graph, cycle_error = detect_fragment_cycles(fragments_by_name)
         if cycle_error is not None or fragment_graph is None:
-            assert cycle_error is not None
-            return self._deny((cycle_error,), correlation_id=correlation_id)
+            resolved_error = (
+                cycle_error
+                if cycle_error is not None
+                else make_canonical_error(
+                    ErrorCode.QUERY_FRAGMENT_CYCLE,
+                    ErrorCategory.AGENT_CORRECTABLE,
+                    "Query failed fragment cycle checks.",
+                )
+            )
+            return self._deny((resolved_error,), correlation_id=correlation_id)
 
         # Stage 5: Saturating iterative bottom-up fragment-DAG DP.
         dag_error = evaluate_fragment_dag_complexity(
@@ -619,8 +643,16 @@ class QueryValidator:
             or normalized_ast is None
             or query_fingerprint is None
         ):
-            assert print_error is not None
-            return self._deny((print_error,), correlation_id=correlation_id)
+            resolved_error = (
+                print_error
+                if print_error is not None
+                else make_canonical_error(
+                    ErrorCode.QUERY_SYNTAX_ERROR,
+                    ErrorCategory.AGENT_CORRECTABLE,
+                    "Query AST serialization failed.",
+                )
+            )
+            return self._deny((resolved_error,), correlation_id=correlation_id)
 
         # Stage 6: Pure-AST operation disambiguation & global/per-tool policy gating.
         operation_context, policy_error = enforce_pure_ast_policy_and_disambiguation(
@@ -630,9 +662,17 @@ class QueryValidator:
             allowed_operation_types=allowed_operation_types,
         )
         if policy_error is not None or operation_context is None:
-            assert policy_error is not None
+            resolved_error = (
+                policy_error
+                if policy_error is not None
+                else make_canonical_error(
+                    ErrorCode.OPERATION_POLICY_DENIED,
+                    ErrorCategory.TERMINAL,
+                    "Operation failed AST policy gating.",
+                )
+            )
             return self._deny(
-                (policy_error,),
+                (resolved_error,),
                 correlation_id=correlation_id,
                 operation_name=operation_name,
                 normalized_ast=normalized_ast,
@@ -681,8 +721,18 @@ class QueryValidator:
             internal_schema, operation_context.selected_operation, variables
         )
         if variable_errors is not None or coerced_variables is None:
-            assert variable_errors is not None
-            return _deny_resolved(variable_errors)
+            resolved_var_errors = (
+                variable_errors
+                if variable_errors is not None
+                else (
+                    make_canonical_error(
+                        ErrorCode.VARIABLES_COERCION_ERROR,
+                        ErrorCategory.AGENT_CORRECTABLE,
+                        "Variables failed GraphQL schema type coercion.",
+                    ),
+                )
+            )
+            return _deny_resolved(resolved_var_errors)
 
         return self._issue_validated_document(
             normalized_ast=normalized_ast,

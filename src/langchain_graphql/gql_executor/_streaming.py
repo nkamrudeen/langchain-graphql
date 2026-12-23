@@ -20,6 +20,7 @@ from langchain_graphql.schema_engine.errors import (
 )
 
 _TRUNCATED_SUFFIX = "...[truncated]"
+_FLUSH_CHUNK_BYTES = 16_384
 _SUPPORTED_ENCODINGS = frozenset({"", "identity", "gzip", "x-gzip", "deflate"})
 
 
@@ -155,7 +156,9 @@ def _flush_decompressor(
     if decompressor is not None:
         remaining_budget = max_bytes - len(output)
         try:
-            tail = decompressor.flush(max(1, remaining_budget + 1))
+            tail = decompressor.flush(
+                min(_FLUSH_CHUNK_BYTES, max(1, remaining_budget + 1))
+            )
         except zlib.error:
             return StreamReadResult(
                 body_bytes=b"",

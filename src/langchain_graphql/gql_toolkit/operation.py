@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -18,7 +19,6 @@ from graphql import (
     OperationDefinitionNode,
     get_named_type,
     is_leaf_type,
-    parse,
     print_ast,
     type_from_ast,
 )
@@ -32,9 +32,13 @@ from langchain_graphql.gql_toolkit._compat import (
     format_error_content_and_artifact,
     translate_runnable_config,
 )
+from langchain_graphql.schema_engine._graphql_compat import parse_document
 from langchain_graphql.schema_engine.catalog import SchemaCatalog
-from langchain_graphql.schema_engine.models import OperationType
+from langchain_graphql.schema_engine.errors import ErrorCode
+from langchain_graphql.schema_engine.models import OperationType, ValidationLimits
 from langchain_graphql.schema_engine.validator import QueryValidator
+
+_GRAPHQL_NAME_RE = re.compile(r"^[_A-Za-z][_0-9A-Za-z]*$")
 
 _SCALAR_PYTHON_TYPES: dict[str, type[Any]] = {
     "Int": int,
@@ -154,9 +158,16 @@ def _build_args_model_from_document(
     document_text: str,
     operation_name: str | None,
     model_name: str,
+    *,
+    limits: ValidationLimits,
 ) -> tuple[type[BaseModel], OperationType, str | None]:
-    """Synthesize a strict Pydantic BaseModel from GraphQL operation variable definitions."""
-    ast_doc = parse(document_text)
+    """Synthesize a strict Pydantic BaseModel from a pre-validated GraphQL document."""
+    ast_doc = parse_document(
+        document_text,
+        max_tokens=limits.max_query_tokens,
+        max_comments=limits.max_query_comments,
+        max_source_length=limits.max_query_bytes,
+    )
     op_defs = [
         defn
         for defn in ast_doc.definitions
@@ -247,34 +258,51 @@ class GraphQLOperation:
         operation_name: str | None = None,
         name: str | None = None,
         description: str | None = None,
+        validator: QueryValidator | None = None,
     ) -> GraphQLOperation:
-        """Build a GraphQLOperation from an explicit GraphQL operation document."""
-        schema = catalog._internal_schema()
-        safe_model_name = f"GraphQLOpArgs_{name or operation_name or 'Operation'}"
-        args_schema, op_type, resolved_op_name = _build_args_model_from_document(
-            schema,
-            document,
-            operation_name,
-            safe_model_name,
-        )
+        """Build a GraphQLOperation from an explicit GraphQL query document.
 
-        # Validate the document structure and policy offline immediately (fail-closed).
-        validator = QueryValidator(catalog)
-        # Validate without variables first for policy/AST/type checks when all vars are optional,
-        # or run AST + schema validation by checking parse/policy errors only.
-        verdict = validator.validate(
+        Runs bounded single-pass ``QueryValidator`` checks before parsing AST
+        variable definitions into a strict Pydantic ``args_schema``.
+        """
+        active_validator = (
+            validator if validator is not None else QueryValidator(catalog)
+        )
+        verdict = active_validator.validate(
             document,
-            operation_name=resolved_op_name,
-            allowed_operation_types={op_type},
+            operation_name=operation_name,
+            allowed_operation_types={OperationType.QUERY},
         )
         non_variable_errors = [
-            err for err in verdict.errors if err.code != "VARIABLES_COERCION_ERROR"
+            err
+            for err in verdict.errors
+            if err.code != ErrorCode.VARIABLES_COERCION_ERROR
         ]
         if non_variable_errors:
+            if any(
+                err.code == ErrorCode.MUTATION_DISABLED for err in non_variable_errors
+            ):
+                raise ValueError(
+                    "GraphQL mutations are disabled in langchain-graphql v1.0 "
+                    "(read-only search/query release)."
+                )
             codes = ", ".join(err.code for err in non_variable_errors)
             raise ValueError(
                 f"GraphQLOperation document failed schema/policy validation: {codes}"
             )
+
+        schema = catalog._internal_schema()
+        safe_model_name = f"GraphQLOpArgs_{name or operation_name or 'Operation'}"
+        bounded_source = (
+            verdict.normalized_ast if verdict.normalized_ast is not None else document
+        )
+        args_schema, op_type, resolved_op_name = _build_args_model_from_document(
+            schema,
+            bounded_source,
+            operation_name,
+            safe_model_name,
+            limits=active_validator._limits,
+        )
 
         tool_name = name or resolved_op_name or f"graphql_{op_type.value}"
         tool_desc = (
@@ -283,7 +311,7 @@ class GraphQLOperation:
         return cls(
             name=tool_name,
             description=tool_desc,
-            document=document,
+            document=bounded_source,
             operation_name=resolved_op_name,
             operation_type=op_type,
             args_schema=args_schema,
@@ -300,6 +328,7 @@ class GraphQLOperation:
         selection_set: str | None = None,
         name: str | None = None,
         description: str | None = None,
+        validator: QueryValidator | None = None,
     ) -> GraphQLOperation:
         """Extract a single permitted root query field from SchemaCatalog into a GraphQLOperation."""
         if operation_type == OperationType.MUTATION:
@@ -333,6 +362,11 @@ class GraphQLOperation:
             resolved_selection = resolved_selection[1:-1].strip()
 
         op_label = name or field
+        if not _GRAPHQL_NAME_RE.match(op_label):
+            raise ValueError(
+                f"Operation name '{op_label}' must be a valid GraphQL identifier "
+                "matching /^[_A-Za-z][_0-9A-Za-z]*$/."
+            )
         var_decls: list[str] = []
         arg_bindings: list[str] = []
         for arg_name in sorted(gql_field.args):
@@ -355,6 +389,7 @@ class GraphQLOperation:
             operation_name=op_label,
             name=op_label,
             description=tool_desc,
+            validator=validator,
         )
 
     def to_tool(

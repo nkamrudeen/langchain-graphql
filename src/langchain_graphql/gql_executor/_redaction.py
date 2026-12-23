@@ -27,7 +27,9 @@ _AUTH_SCHEME_PREFIX_RE = re.compile(
     re.IGNORECASE,
 )
 _URL_CREDENTIALS_RE = re.compile(r"(https?://)([^/@\s]+@)", re.IGNORECASE)
-_BEARER_INLINE_RE = re.compile(r"(?i)\b(bearer|basic|token)\s+[A-Za-z0-9._~+/=-]{6,}")
+_BEARER_INLINE_RE = re.compile(
+    r"(?i)\b(bearer|basic|token|apikey|digest)\s+[A-Za-z0-9._~+/=-]{6,}"
+)
 _REDACTED = "[REDACTED]"
 
 

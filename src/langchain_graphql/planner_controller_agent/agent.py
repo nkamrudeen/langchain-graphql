@@ -68,8 +68,15 @@ class PlannerControllerState(TypedDict, total=False):
 
 
 def _wrap_untrusted(text: str) -> str:
-    """Wrap externally sourced GraphQL data with prompt-level untrusted delimiters."""
-    return f"{_UNTRUSTED_OPEN}\n{text}\n{_UNTRUSTED_CLOSE}"
+    """Wrap externally sourced GraphQL data with prompt-level untrusted delimiters.
+
+    Escapes any embedded delimiter markers inside ``text`` so untrusted upstream
+    payloads cannot break out of the untrusted-data framing.
+    """
+    sanitized = text.replace(_UNTRUSTED_OPEN, "[ESCAPED_UNTRUSTED_OPEN]").replace(
+        _UNTRUSTED_CLOSE, "[ESCAPED_UNTRUSTED_CLOSE]"
+    )
+    return f"{_UNTRUSTED_OPEN}\n{sanitized}\n{_UNTRUSTED_CLOSE}"
 
 
 def _extract_text_content(content: Any) -> str:
@@ -1118,11 +1125,33 @@ def create_graphql_planner_agent(
         """Dereference opaque bounded result references inline strictly at terminal zero-tool synthesis."""
         result_store = state.get("result_store", {})
         if result_store:
-            per_ref_limit = resolved_budget.max_combined_tool_message_bytes
-            snippets = "\n".join(
-                f"[{ref_id}] {payload[:per_ref_limit]}"
-                for ref_id, payload in result_store.items()
-            )
+            max_total_bytes = resolved_budget.max_combined_tool_message_bytes
+            used_bytes = 0
+            parts: list[str] = []
+            for ref_id, payload in result_store.items():
+                prefix = f"[{ref_id}] "
+                prefix_bytes = len(prefix.encode("utf-8"))
+                remaining = max_total_bytes - used_bytes
+                if remaining <= prefix_bytes + 16:
+                    parts.append("...[additional results truncated]")
+                    break
+                budget_for_payload = remaining - prefix_bytes
+                encoded_payload = payload.encode("utf-8")
+                if len(encoded_payload) > budget_for_payload:
+                    suffix = "...[truncated]"
+                    slice_bytes = max(0, budget_for_payload - len(suffix))
+                    truncated_payload = (
+                        encoded_payload[:slice_bytes].decode("utf-8", errors="ignore")
+                        + suffix
+                    )
+                    entry = f"{prefix}{truncated_payload}"
+                    parts.append(entry)
+                    used_bytes += len(entry.encode("utf-8")) + 1
+                    break
+                entry = f"{prefix}{payload}"
+                parts.append(entry)
+                used_bytes += len(entry.encode("utf-8")) + 1
+            snippets = "\n".join(parts)
         else:
             handoffs = state.get("planner_handoffs", [])
             snippets = handoffs[-1].get("note", "") if handoffs else ""
