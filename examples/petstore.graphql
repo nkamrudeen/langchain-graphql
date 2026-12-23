@@ -1,0 +1,22 @@
+type Owner {
+  id: ID!
+  name: String!
+  pets: [Pet!]!
+}
+
+type Pet {
+  id: ID!
+  name: String!
+  status: String!
+  owner: Owner!
+}
+
+type Query {
+  pet(petId: ID!): Pet
+  findPetsByStatus(status: String = "available"): [Pet!]!
+  secretAdminAudit: String!
+}
+
+type Mutation {
+  renamePet(petId: ID!, name: String!): Pet
+}

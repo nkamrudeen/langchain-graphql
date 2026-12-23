@@ -7,7 +7,6 @@ import pytest
 from langchain_graphql.schema_engine import (
     QueryValidator,
     SchemaCatalog,
-    SchemaPolicy,
     ValidationLimits,
 )
 from tests.schema_engine.helpers import CUSTOM_ROOT_SCHEMA_SDL, RICH_SCHEMA_SDL
@@ -29,15 +28,6 @@ def custom_root_sdl() -> str:
 def default_catalog() -> SchemaCatalog:
     """Build a SchemaCatalog from the rich SDL using default policy and limits."""
     return SchemaCatalog.from_sdl(RICH_SCHEMA_SDL)
-
-
-@pytest.fixture
-def mutation_enabled_catalog() -> SchemaCatalog:
-    """Build a SchemaCatalog from the rich SDL with mutations permitted."""
-    return SchemaCatalog.from_sdl(
-        RICH_SCHEMA_SDL,
-        policy=SchemaPolicy(allow_mutations=True),
-    )
 
 
 @pytest.fixture

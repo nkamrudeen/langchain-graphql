@@ -304,9 +304,9 @@ class TestPolicyVerificationSuggestionsAndVariablesRegressions:
         self,
         rich_sdl: str,
     ) -> None:
-        """Verify verify_document rejects a token whose AST embeds a disallowed mutation sibling."""
+        """Verify documents embedding a mutation sibling are rejected in v1.0 while query tokens verify."""
         catalog = SchemaCatalog.from_sdl(
-            rich_sdl, policy=SchemaPolicy(allow_mutations=True)
+            rich_sdl, policy=SchemaPolicy(allow_mutations=False)
         )
         validator = QueryValidator(catalog)
         mixed_result = validator.validate(
@@ -314,16 +314,10 @@ class TestPolicyVerificationSuggestionsAndVariablesRegressions:
             operation_name="SafeRead",
             allowed_operation_types=None,
         )
-        assert mixed_result.valid is True
-        assert mixed_result.document is not None
-
-        mismatch = validator.verify_document(
-            mixed_result.document,
-            allowed_operation_types={OperationType.QUERY},
-        )
-        assert mismatch is not None
-        assert mismatch.code == ErrorCode.OPERATION_TYPE_FORBIDDEN
-        assert mismatch.category == ErrorCategory.TERMINAL
+        assert mixed_result.valid is False
+        assert mixed_result.document is None
+        assert mixed_result.errors[0].code == ErrorCode.MUTATION_DISABLED
+        assert mixed_result.errors[0].category == ErrorCategory.TERMINAL
 
         query_only_result = validator.validate(
             "query SafeRead { viewer { id } }",

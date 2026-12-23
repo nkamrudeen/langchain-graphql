@@ -444,9 +444,9 @@ class TestLexicalAndFragmentDagStages:
         self,
         rich_sdl: str,
     ) -> None:
-        """Verify valid named fragments, union/interface inline fragments, and multi-op selection."""
+        """Verify valid named fragments, union/interface inline fragments, and multi-query selection."""
         catalog = SchemaCatalog.from_sdl(
-            rich_sdl, policy=SchemaPolicy(allow_mutations=True)
+            rich_sdl, policy=SchemaPolicy(allow_mutations=False)
         )
         validator = QueryValidator(catalog)
 
@@ -467,7 +467,7 @@ class TestLexicalAndFragmentDagStages:
 
         multi_operation_document = (
             "query ReadViewer { viewer { id } } "
-            "mutation Rename($id: ID!, $name: String!) { renameUser(id: $id, displayName: $name) { id } }"
+            "query ReadUser($id: ID!) { user(id: $id) { id name } }"
         )
         selected_query = validator.validate(
             multi_operation_document,
@@ -478,46 +478,42 @@ class TestLexicalAndFragmentDagStages:
         assert selected_query.document.operation_name == "ReadViewer"
         assert selected_query.document.operation_type == OperationType.QUERY
 
-        selected_mutation = validator.validate(
+        selected_user_query = validator.validate(
             multi_operation_document,
-            operation_name="Rename",
-            variables={"id": "u-1", "name": "Ada"},
+            operation_name="ReadUser",
+            variables={"id": "u-1"},
         )
-        assert selected_mutation.valid is True
-        assert selected_mutation.document is not None
-        assert selected_mutation.document.operation_name == "Rename"
-        assert selected_mutation.document.operation_type == OperationType.MUTATION
+        assert selected_user_query.valid is True
+        assert selected_user_query.document is not None
+        assert selected_user_query.document.operation_name == "ReadUser"
+        assert selected_user_query.document.operation_type == OperationType.QUERY
 
 
 class TestPureAstPolicyAndDisambiguationStage:
     """Verify Stage 6 pure-AST gating runs before Stage 7-8 and blocks smuggling (INV-3, INV-4, G-4)."""
 
     @pytest.mark.parametrize(
-        ("query_text", "allow_mutations", "allowed_types", "expected_code_name"),
+        ("query_text", "allowed_types", "expected_code_name"),
         [
             (
                 "mutation { nonExistentMutationField }",
-                False,
                 None,
                 "MUTATION_DISABLED",
             ),
             (
                 "subscription { nonExistentSubscriptionField }",
-                True,
                 None,
                 "OPERATION_TYPE_FORBIDDEN",
             ),
             (
                 "query { __schema { nonExistentMetaField } }",
-                False,
                 None,
                 "INTROSPECTION_FORBIDDEN",
             ),
             (
                 "mutation { nonExistentMutationField }",
-                True,
                 frozenset({"query"}),
-                "OPERATION_TYPE_FORBIDDEN",
+                "MUTATION_DISABLED",
             ),
         ],
     )
@@ -525,7 +521,6 @@ class TestPureAstPolicyAndDisambiguationStage:
         self,
         rich_sdl: str,
         query_text: str,
-        allow_mutations: bool,
         allowed_types: frozenset[str] | None,
         expected_code_name: str,
     ) -> None:
@@ -544,7 +539,7 @@ class TestPureAstPolicyAndDisambiguationStage:
 
         catalog = SchemaCatalog.from_sdl(
             rich_sdl,
-            policy=SchemaPolicy(allow_mutations=allow_mutations),
+            policy=SchemaPolicy(),
         )
         validator = QueryValidator(
             catalog,
@@ -588,7 +583,6 @@ class TestPureAstPolicyAndDisambiguationStage:
 
     @pytest.mark.parametrize(
         (
-            "allow_mutations",
             "query_text",
             "operation_name",
             "allowed_types",
@@ -596,46 +590,40 @@ class TestPureAstPolicyAndDisambiguationStage:
         ),
         [
             (
-                False,
                 'query SafeRead { viewer { id } } mutation SmuggledWrite { deleteUser(id: "1") }',
                 "SafeRead",
                 None,
                 "MUTATION_DISABLED",
             ),
             (
-                True,
                 'query SafeRead { viewer { id } } mutation SmuggledWrite { deleteUser(id: "1") }',
                 "SafeRead",
                 [graphql.OperationType.QUERY],
-                "OPERATION_TYPE_FORBIDDEN",
+                "MUTATION_DISABLED",
             ),
             (
-                True,
                 'query SafeRead { viewer { id } } subscription SmuggledSub { userUpdated(id: "1") { id } }',
                 "SafeRead",
                 None,
                 "OPERATION_TYPE_FORBIDDEN",
             ),
             (
-                True,
                 "query { viewer { id } }",
                 None,
                 frozenset({"mutation"}),
                 "OPERATION_TYPE_FORBIDDEN",
             ),
             (
-                True,
                 'mutation DoWrite { deleteUser(id: "1") } query SmuggledRead { viewer { id } }',
                 "DoWrite",
                 frozenset({"mutation"}),
-                "OPERATION_TYPE_FORBIDDEN",
+                "MUTATION_DISABLED",
             ),
         ],
     )
     def test_stage_6_rejects_smuggled_disallowed_operations_across_all_definitions(
         self,
         rich_sdl: str,
-        allow_mutations: bool,
         query_text: str,
         operation_name: str | None,
         allowed_types: Any,
@@ -644,7 +632,7 @@ class TestPureAstPolicyAndDisambiguationStage:
         """Verify disallowed operations in selected or unselected definitions fail closed."""
         catalog = SchemaCatalog.from_sdl(
             rich_sdl,
-            policy=SchemaPolicy(allow_mutations=allow_mutations),
+            policy=SchemaPolicy(),
         )
         validator = QueryValidator(catalog)
         result = validator.validate(
@@ -659,7 +647,7 @@ class TestPureAstPolicyAndDisambiguationStage:
         self,
         rich_sdl: str,
     ) -> None:
-        """Verify allowed_operation_types cannot widen allow_mutations=False or accept empty/bad values."""
+        """Verify allowed_operation_types cannot widen v1.0 read-only policy or accept empty/bad values."""
         read_only_validator = QueryValidator(
             SchemaCatalog.from_sdl(rich_sdl, policy=SchemaPolicy(allow_mutations=False))
         )
@@ -673,11 +661,8 @@ class TestPureAstPolicyAndDisambiguationStage:
             ErrorCode.OPERATION_TYPE_FORBIDDEN,
         }
 
-        mutation_validator = QueryValidator(
-            SchemaCatalog.from_sdl(rich_sdl, policy=SchemaPolicy(allow_mutations=True))
-        )
         for bad_allowed in (frozenset(), {"subscription"}, {"unknown_operation"}):
-            bad_result = mutation_validator.validate(
+            bad_result = read_only_validator.validate(
                 "query { viewer { id } }",
                 allowed_operation_types=bad_allowed,
             )
@@ -933,58 +918,30 @@ class TestRootClosureAndVariablesTokenStages:
             ),
         ],
     )
-    def test_stage_9_enforces_mutation_policy_and_fragments_when_enabled(
+    def test_stage_9_blocks_all_mutations_and_fragments_in_v1(
         self,
         rich_sdl: str,
         query_text: str,
         operation_name: str | None,
     ) -> None:
-        """Verify mutation_denylist-over-mutation_allowlist covers fragments, aliases, and smuggling."""
-        catalog = SchemaCatalog.from_sdl(
-            rich_sdl,
-            policy=SchemaPolicy(
-                allow_mutations=True,
-                mutation_allowlist=frozenset({"renameUser", "deleteUser"}),
-                mutation_denylist=frozenset({"deleteUser"}),
-            ),
-        )
+        """Verify all mutation forms (direct, aliased, fragments, smuggled) fail closed with MUTATION_DISABLED."""
+        catalog = SchemaCatalog.from_sdl(rich_sdl, policy=SchemaPolicy())
         validator = QueryValidator(catalog)
-
-        permitted = validator.validate(
-            'mutation { renameUser(id: "1", displayName: "Ada") { id } }'
-        )
-        assert permitted.valid is True
 
         denied = validator.validate(query_text, operation_name=operation_name)
         assert denied.valid is False
-        assert denied.errors[0].code == ErrorCode.OPERATION_POLICY_DENIED
+        assert denied.errors[0].code == ErrorCode.MUTATION_DISABLED
         assert denied.errors[0].category == ErrorCategory.TERMINAL
 
-    def test_stage_9_empty_mutation_allowlist_and_custom_root_types_enforce_policy(
+    def test_stage_9_custom_root_types_enforce_query_policy_and_disable_mutations(
         self,
-        rich_sdl: str,
         custom_root_sdl: str,
     ) -> None:
-        """Verify empty mutation_allowlist and non-default RootQuery/RootMutation enforce closure."""
-        empty_mutation_catalog = SchemaCatalog.from_sdl(
-            rich_sdl,
-            policy=SchemaPolicy(
-                allow_mutations=True,
-                mutation_allowlist=frozenset(),
-            ),
-        )
-        empty_mutation_result = QueryValidator(empty_mutation_catalog).validate(
-            'mutation { renameUser(id: "1", displayName: "Ada") { id } }'
-        )
-        assert empty_mutation_result.valid is False
-        assert empty_mutation_result.errors[0].code == ErrorCode.OPERATION_POLICY_DENIED
-
+        """Verify non-default RootQuery enforces policy closure and RootMutation is disabled."""
         custom_catalog = SchemaCatalog.from_sdl(
             custom_root_sdl,
             policy=SchemaPolicy(
-                allow_mutations=True,
                 query_denylist=frozenset({"hiddenMetric"}),
-                mutation_denylist=frozenset({"resetCounter"}),
             ),
         )
         custom_validator = QueryValidator(custom_catalog)
@@ -993,12 +950,18 @@ class TestRootClosureAndVariablesTokenStages:
             "query { hiddenMetric }",
             "fragment CustomQ on RootQuery { hiddenMetric } query { ...CustomQ }",
             "query { ... { hiddenMetric } }",
-            "mutation { resetCounter }",
-            "fragment CustomM on RootMutation { resetCounter } mutation { ...CustomM }",
         ):
             custom_result = custom_validator.validate(denied_custom)
             assert custom_result.valid is False
             assert custom_result.errors[0].code == ErrorCode.OPERATION_POLICY_DENIED
+
+        for denied_mutation in (
+            "mutation { resetCounter }",
+            "fragment CustomM on RootMutation { resetCounter } mutation { ...CustomM }",
+        ):
+            mut_result = custom_validator.validate(denied_mutation)
+            assert mut_result.valid is False
+            assert mut_result.errors[0].code == ErrorCode.MUTATION_DISABLED
 
     def test_stage_9_empty_allowlist_denies_root_fields_but_exempts_typename_and_opted_in_meta(
         self,
@@ -1222,22 +1185,20 @@ class TestRootClosureAndVariablesTokenStages:
         rich_sdl: str,
     ) -> None:
         """Verify verify_document accepts matching validators and rejects schema/policy/limits drift."""
-        catalog = SchemaCatalog.from_sdl(
-            rich_sdl, policy=SchemaPolicy(allow_mutations=True)
-        )
+        catalog = SchemaCatalog.from_sdl(rich_sdl, policy=SchemaPolicy())
         validator = QueryValidator(catalog, limits=ValidationLimits(max_depth=8))
-        mutation_result = validator.validate('mutation { deleteUser(id: "1") }')
-        assert mutation_result.valid is True
-        assert mutation_result.document is not None
-        document = mutation_result.document
+        query_result = validator.validate("query { viewer { id } }")
+        assert query_result.valid is True
+        assert query_result.document is not None
+        document = query_result.document
 
         assert validator.verify_document(document) is None
 
         mismatched_validators = (
             QueryValidator(
                 SchemaCatalog.from_sdl(
-                    "type Query { ping: String } type Mutation { deleteUser(id: ID!): Boolean! }",
-                    policy=SchemaPolicy(allow_mutations=True),
+                    "type Query { ping: String }",
+                    policy=SchemaPolicy(),
                 ),
                 limits=ValidationLimits(max_depth=8),
             ),
@@ -1245,8 +1206,7 @@ class TestRootClosureAndVariablesTokenStages:
                 SchemaCatalog.from_sdl(
                     rich_sdl,
                     policy=SchemaPolicy(
-                        allow_mutations=True,
-                        mutation_denylist=frozenset({"legacyReset"}),
+                        query_denylist=frozenset({"legacyStatus"}),
                     ),
                 ),
                 limits=ValidationLimits(max_depth=8),
@@ -1259,22 +1219,20 @@ class TestRootClosureAndVariablesTokenStages:
             assert mismatch.code == ErrorCode.VALIDATED_DOCUMENT_MISMATCH
             assert mismatch.category == ErrorCategory.TERMINAL
 
-    def test_verify_document_rejects_narrowed_operation_types_and_forged_tokens(
+    def test_verify_document_rejects_disallowed_operation_types_and_forged_tokens(
         self,
         rich_sdl: str,
     ) -> None:
-        """Verify verify_document enforces narrowed allowed_operation_types and rejects forged tokens."""
-        catalog = SchemaCatalog.from_sdl(
-            rich_sdl, policy=SchemaPolicy(allow_mutations=True)
-        )
+        """Verify verify_document enforces allowed_operation_types and rejects forged tokens."""
+        catalog = SchemaCatalog.from_sdl(rich_sdl, policy=SchemaPolicy())
         validator = QueryValidator(catalog)
-        mutation_result = validator.validate('mutation { deleteUser(id: "1") }')
-        assert mutation_result.valid is True
-        assert mutation_result.document is not None
+        query_result = validator.validate("query { viewer { id } }")
+        assert query_result.valid is True
+        assert query_result.document is not None
 
         narrowed_mismatch = validator.verify_document(
-            mutation_result.document,
-            allowed_operation_types={OperationType.QUERY},
+            query_result.document,
+            allowed_operation_types={OperationType.MUTATION},
         )
         assert narrowed_mismatch is not None
         assert narrowed_mismatch.code == ErrorCode.OPERATION_TYPE_FORBIDDEN

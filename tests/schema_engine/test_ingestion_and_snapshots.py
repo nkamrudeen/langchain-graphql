@@ -50,7 +50,7 @@ class TestSdlIngestionAndLimits:
 
     def test_from_sdl_creates_immutable_utc_snapshot(self, rich_sdl: str) -> None:
         """Verify from_sdl sets SourceKind.SDL, UTC timestamp, version, policy, and digests."""
-        expected_policy = SchemaPolicy(allow_mutations=True)
+        expected_policy = SchemaPolicy(metadata_policy="sanitize")
         catalog = SchemaCatalog.from_sdl(
             rich_sdl,
             policy=expected_policy,
@@ -61,6 +61,8 @@ class TestSdlIngestionAndLimits:
         assert catalog.policy == expected_policy
         with pytest.raises(ValidationError):
             catalog.policy.allow_mutations = False  # type: ignore[misc]
+        with pytest.raises(ValidationError, match="mutations are disabled"):
+            SchemaPolicy(allow_mutations=True)
         assert isinstance(catalog.loaded_at_utc, datetime)
         assert catalog.loaded_at_utc.tzinfo is not None
         assert catalog.loaded_at_utc.utcoffset() == timedelta(0)
@@ -575,13 +577,13 @@ class TestDeterministicFingerprintsAndImmutability:
     ) -> None:
         """Verify policy_fingerprint ignores frozenset order and fail_closed_audit/view_limits."""
         policy_one = SchemaPolicy(
-            allow_mutations=True,
+            allow_mutations=False,
             query_allowlist=frozenset(["zeta", "alpha", "middle"]),
             query_denylist=frozenset(["secret_b", "secret_a"]),
             metadata_policy="sanitize",
         )
         policy_two = SchemaPolicy(
-            allow_mutations=True,
+            allow_mutations=False,
             query_allowlist=frozenset(["middle", "zeta", "alpha"]),
             query_denylist=frozenset(["secret_a", "secret_b"]),
             metadata_policy="sanitize",

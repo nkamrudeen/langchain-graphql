@@ -388,7 +388,7 @@ class TestOfflineDeterminismAndImportIsolation:
             "type Mutation { update(id: ID!): Boolean }\n"
             "'''\n"
             "policy = SchemaPolicy(\n"
-            "    allow_mutations=True,\n"
+            "    allow_mutations=False,\n"
             "    query_allowlist=frozenset({'viewer', 'alpha', 'zeta'}),\n"
             "    query_denylist=frozenset({'zeta'}),\n"
             ")\n"

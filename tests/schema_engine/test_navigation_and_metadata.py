@@ -67,10 +67,9 @@ class TestReducedOperationSummary:
     ) -> None:
         """Verify summary sorts operations deterministically within each type with exact byte length."""
         policy = SchemaPolicy(
-            allow_mutations=True,
+            allow_mutations=False,
             query_allowlist=frozenset({"viewer", "user", "secretReport"}),
             query_denylist=frozenset({"secretReport"}),
-            mutation_denylist=frozenset({"deleteUser"}),
         )
         catalog = SchemaCatalog.from_sdl(rich_sdl, policy=policy, schema_version="v3")
         summary = catalog.reduced_operation_summary()
@@ -94,9 +93,7 @@ class TestReducedOperationSummary:
         ]
         assert query_names == ["user", "viewer"]
         assert "secretReport" not in query_names
-        assert mutation_names == sorted(mutation_names)
-        assert "renameUser" in mutation_names
-        assert "deleteUser" not in mutation_names
+        assert mutation_names == []
 
         assert summary.byte_length == _canonical_json_byte_length(summary)
         assert summary.byte_length <= CatalogViewLimits().summary_max_bytes
@@ -163,13 +160,11 @@ class TestReducedOperationSummary:
         self,
         rich_sdl: str,
     ) -> None:
-        """Verify empty query/mutation allowlists yield zero visible operations across all views."""
+        """Verify empty query allowlist yields zero visible operations across all views."""
         catalog = SchemaCatalog.from_sdl(
             rich_sdl,
             policy=SchemaPolicy(
-                allow_mutations=True,
                 query_allowlist=frozenset(),
-                mutation_allowlist=frozenset(),
             ),
         )
         summary = catalog.reduced_operation_summary()
@@ -207,25 +202,25 @@ class TestListOperations:
 
     def test_list_operations_filters_by_operation_type_and_case_insensitive_search(
         self,
-        mutation_enabled_catalog: SchemaCatalog,
+        default_catalog: SchemaCatalog,
     ) -> None:
-        """Verify operation_type and search match operation names and argument names."""
-        query_page = mutation_enabled_catalog.list_operations(
+        """Verify operation_type and search match read-only query names and argument names."""
+        query_page = default_catalog.list_operations(
             operation_type=OperationType.QUERY
         )
         assert query_page.total > 0
         assert all(item.operation_type == "query" for item in query_page.items)
 
-        mutation_page = mutation_enabled_catalog.list_operations(
+        mutation_page = default_catalog.list_operations(
             operation_type="mutation"
         )
-        assert mutation_page.total > 0
-        assert all(item.operation_type == "mutation" for item in mutation_page.items)
+        assert mutation_page.total == 0
+        assert mutation_page.items == ()
 
-        search_by_name = mutation_enabled_catalog.list_operations(search="RENAMEUSER")
-        assert [item.name for item in search_by_name.items] == ["renameUser"]
+        search_by_name = default_catalog.list_operations(search="VIEWER")
+        assert [item.name for item in search_by_name.items] == ["viewer"]
 
-        search_by_argument = mutation_enabled_catalog.list_operations(
+        search_by_argument = default_catalog.list_operations(
             search="INCLUDEINACTIVE"
         )
         assert [item.name for item in search_by_argument.items] == ["user"]
@@ -343,17 +338,14 @@ class TestInspectType:
         assert query_inspection.kind == "OBJECT"
         assert [field.name for field in query_inspection.fields] == ["ping"]
 
-    def test_inspect_type_hides_mutation_root_when_zero_mutations_pass_policy(
+    def test_inspect_type_hides_mutation_root_in_v1(
         self,
         custom_root_sdl: str,
     ) -> None:
-        """Verify mutation_type is hidden even with allow_mutations=True if allowlist empties it."""
+        """Verify mutation root type is unconditionally hidden in v1.0."""
         catalog = SchemaCatalog.from_sdl(
             custom_root_sdl,
-            policy=SchemaPolicy(
-                allow_mutations=True,
-                mutation_allowlist=frozenset(),
-            ),
+            policy=SchemaPolicy(),
         )
         with pytest.raises(SchemaEngineError) as error_capture:
             catalog.inspect_type("RootMutation")
@@ -372,28 +364,30 @@ class TestInspectType:
         assert fields_by_name["friends"].type_repr == "[User!]!"
         assert not hasattr(fields_by_name["bestFriend"], "fields")
 
-    def test_inspect_type_mutation_root_matches_list_operations_under_policy(
+    def test_inspect_type_query_root_matches_list_operations_under_policy(
         self,
         rich_sdl: str,
     ) -> None:
-        """Verify inspect_type('Mutation') filters fields identically to list_operations."""
+        """Verify inspect_type('Query') filters fields identically to list_operations and hides Mutation."""
         catalog = SchemaCatalog.from_sdl(
             rich_sdl,
             policy=SchemaPolicy(
-                allow_mutations=True,
-                mutation_allowlist=frozenset({"renameUser", "deleteUser"}),
-                mutation_denylist=frozenset({"deleteUser"}),
+                query_allowlist=frozenset({"viewer", "user", "secretReport"}),
+                query_denylist=frozenset({"secretReport"}),
             ),
         )
-        listed_mutations = [
+        listed_queries = [
             entry.name
-            for entry in catalog.list_operations(operation_type="mutation").items
+            for entry in catalog.list_operations(operation_type="query").items
         ]
-        inspected_mutations = [
-            field.name for field in catalog.inspect_type("Mutation").fields
+        inspected_queries = [
+            field.name for field in catalog.inspect_type("Query").fields
         ]
-        assert listed_mutations == ["renameUser"]
-        assert inspected_mutations == listed_mutations
+        assert listed_queries == ["user", "viewer"]
+        assert inspected_queries == listed_queries
+        with pytest.raises(SchemaEngineError) as error_capture:
+            catalog.inspect_type("Mutation")
+        assert error_capture.value.error.code == ErrorCode.SCHEMA_TYPE_NOT_FOUND
 
     @pytest.mark.parametrize(
         ("type_name", "expected_kind", "member_attribute", "expected_min_count"),
@@ -487,7 +481,7 @@ class TestDeprecationAndMetadataPolicies:
         """Verify deprecation_policy='hide' omits deprecated ops in views while execution allows them."""
         catalog = SchemaCatalog.from_sdl(
             rich_sdl,
-            policy=SchemaPolicy(allow_mutations=True, deprecation_policy="hide"),
+            policy=SchemaPolicy(deprecation_policy="hide"),
         )
         summary_names = {
             entry.name for entry in catalog.reduced_operation_summary().operations
@@ -496,15 +490,11 @@ class TestDeprecationAndMetadataPolicies:
         query_field_names = {
             field.name for field in catalog.inspect_type("Query").fields
         }
-        mutation_field_names = {
-            field.name for field in catalog.inspect_type("Mutation").fields
-        }
 
         assert "legacyStatus" not in summary_names
         assert "legacyStatus" not in list_names
         assert "legacyStatus" not in query_field_names
         assert "legacyReset" not in summary_names
-        assert "legacyReset" not in mutation_field_names
 
         validator = QueryValidator(catalog)
         validation_result = validator.validate("query { legacyStatus }")
