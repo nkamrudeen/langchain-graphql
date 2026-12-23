@@ -25,7 +25,7 @@ executor = GraphQLExecutor.from_introspection(
 
 toolkit = GraphQLToolkit(executor=executor)
 
-llm = ChatAnthropic(model="claude-sonnet-4-5")
+llm = ChatAnthropic(model="claude-sonnet-5-6")
 agent = create_graphql_planner_agent(
     model=llm,
     toolkit=toolkit,
