@@ -25,6 +25,7 @@ These scripts connect to the public read-only **Countries GraphQL API** (`https:
 
 | Script | Demonstrates | Command |
 | :--- | :--- | :--- |
+| [`countries_langgraph_agent.py`](https://github.com/nkamrudeen/langchain-graphql/blob/main/examples/countries_langgraph_agent.py) | Parent LangGraph `StateGraph` workflow embedding `create_graphql_planner_agent` as a node | `python examples/countries_langgraph_agent.py` |
 | [`countries_introspection_agent.py`](https://github.com/nkamrudeen/langchain-graphql/blob/main/examples/countries_introspection_agent.py) | Live introspection (`GraphQLExecutor.from_introspection`) + dynamic Planner/Controller agent | `PYTHONPATH=src python examples/countries_introspection_agent.py` |
 | [`countries_operation_tool_agent.py`](https://github.com/nkamrudeen/langchain-graphql/blob/main/examples/countries_operation_tool_agent.py) | Live Countries API + `toolkit.operation_tool("country", ...)` + Planner/Controller agent | `PYTHONPATH=src python examples/countries_operation_tool_agent.py` |
 | [`countries_document_tool_agent.py`](https://github.com/nkamrudeen/langchain-graphql/blob/main/examples/countries_document_tool_agent.py) | Live Countries API + custom query document via `toolkit.document_tool(...)` + Planner/Controller agent | `PYTHONPATH=src python examples/countries_document_tool_agent.py` |

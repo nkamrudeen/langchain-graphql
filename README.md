@@ -160,6 +160,7 @@ You can also restrict the Planner/Controller agent to specific custom query tool
   PYTHONPATH=src python examples/petstore_react_agent.py --offline
   ```
 * **Live Public GraphQL API Examples** (Countries API):
+  * `examples/countries_langgraph_agent.py` — Parent LangGraph `StateGraph` workflow embedding the GraphQL agent as a node
   * `examples/countries_introspection_agent.py` — Live introspection + dynamic Planner/Controller agent
   * `examples/countries_operation_tool_agent.py` — `toolkit.operation_tool(...)` + Planner/Controller agent
   * `examples/countries_document_tool_agent.py` — `toolkit.document_tool(...)` + Planner/Controller agent
